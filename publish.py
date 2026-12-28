@@ -87,6 +87,11 @@ for lang in ['ko','en']:
     for old in home.select('.counts'): old.decompose()
     home.select_one('.hero').insert_after(htmlpart('<section class="lab-stats"><div class="wrap">'+items+'</div></section>'))
     for element in people.select('p.notice') + lab.select('p.notice'): element.decompose()
+    for view,proj_page in docs.items():
+        if view.startswith(prefix+'research/'):
+            for flag in proj_page.select('#projects .project b'):
+                if flag.get_text(strip=True) in ('확인 필요','To be confirmed','Unconfirmed','TBC'):
+                    flag.string=tr('연구 과제','Research project')
     if not lab.select('.inside > .project'):
         for page,dom in docs.items():
             if not page.startswith(prefix): continue
@@ -112,6 +117,26 @@ for lang in ['ko','en']:
             if s.select_one('.newsList'): s.decompose()
         for p in news.select('p.note'):
             p.string=tr('연구실의 최근 논문을 발행 연도순으로 소개합니다.','Recent publications in chronological order.')
+    # Give the about page a dated project record even before news is added.
+    records = []
+    for p in research.select('#projects .project[id]'):
+        period = p.select_one('small')
+        if period and period.text.strip() and p.h3:
+            records.append((period.text.strip(),p.h3.text,p['id']))
+    if records:
+        block = about.new_tag('section',attrs={'class':'subsection','id':'project-timeline'})
+        heading = about.new_tag('h2')
+        heading.string = tr('연구과제 연혁','Project timeline')
+        block.append(heading)
+        for period,project,ident in sorted(records, reverse=True):
+            row=about.new_tag('div',attrs={'class':'project'})
+            date=about.new_tag('b')
+            date.string=period
+            a=about.new_tag('a',href=ROOT+prefix+'research/#'+ident)
+            a.string=project+' →'
+            row.extend([date,a])
+            block.append(row)
+        about.select_one('.inside').append(block)
     for el in get('join').select('section.project a[href^="mailto:"]'):
         el.string=tr('지원 문의 작성 ↗','Prepare an enquiry ↗')
     if not people.select('.subsection .project'):
