@@ -39,8 +39,10 @@ style = re.sub(r'data:(?:font|image)/[a-zA-Z0-9]+;base64,[a-zA-Z0-9/=+]+',lambda
 files = {path:persist(content) for path,content in images.items()}
 def clean(text):
     for old, new in [
-        ('검토용 시안  ·  AI 콘셉트 이미지','AI 콘셉트 이미지'),
-        ('Review draft  ·  AI concept image','AI concept image'),
+        ('검토용 시안  ·  AI 콘셉트 이미지',''),
+        ('Review draft  ·  AI concept image',''),
+        ('AI 콘셉트 이미지',''),('AI concept image',''),
+        ('시안용',''),
         (' · 검토용 시안',''),(' · Review draft',''),
         ('검토용 시안',''),('Review draft',''),('대표 후보','주요 논문'),
         ('연구실 시안','환경생물공학 연구실'),
@@ -63,6 +65,9 @@ for route,(title,markup) in pages.items():
     for img in doc.select('[data-img]'):
         img['src'] = files[img.attrs.pop('data-img')]
         img['decoding'] = 'async'
+    for el in doc.select('.controls small'):
+        if re.search(r'AI\s*(?:콘셉트|컨셉|concept)|시안|review draft',el.get_text(' ',strip=True),re.I):
+            el.decompose()
     for el in doc.select('.controls small,.crumb small,.copy span,.counts,.band p,section.project b,details summary'):
         for leaf in list(el.find_all(string=True)):
             leaf.replace_with(clean(str(leaf)))
@@ -77,15 +82,7 @@ for lang in ['ko','en']:
     def get(path): return docs[prefix+path+('/' if path else '')]
     home, about, people, lab, research, papers, news = map(get,['','about','people','facilities','research','publications','news'])
     def htmlpart(raw): return BeautifulSoup(raw,'html.parser')
-    metrics = [
-        ('research/', len(research.select('a.areaRow')),tr('연구 분야','Research areas')),
-        ('publications/',len(papers.select('[data-entry]')),tr('수록 논문','Listed publications')),
-        ('research/#projects',len(research.select('#projects .project')),tr('연구 과제','Projects')),
-        ('people/',len(people.select('section.subsection:not(#alumni) .project')),tr('연구원','Researchers'))
-    ]
-    items = ''.join(f'<a href="{ROOT+prefix+path}"><strong>{n}</strong><span>{label}</span></a>' for path,n,label in metrics if n)
-    for old in home.select('.counts'): old.decompose()
-    home.select_one('.hero').insert_after(htmlpart('<section class="lab-stats"><div class="wrap">'+items+'</div></section>'))
+    for old in home.select('.counts,.lab-stats'): old.decompose()
     for element in people.select('p.notice') + lab.select('p.notice'): element.decompose()
     for view,proj_page in docs.items():
         if view.startswith(prefix+'research/'):
@@ -142,7 +139,7 @@ for lang in ['ko','en']:
     if not people.select('.subsection .project'):
         for a in people.select('.inside > a.btn'):
             a['class'].append('join-space')
-    print(lang, 'Published counts', [m[1] for m in metrics], 'Gallery',len(news.select('.photo')))
+    print(lang, 'Published papers', len(papers.select('[data-entry]')), 'Gallery',len(news.select('.photo')))
 
 
 # Reuse the site's tested navigation, slideshow, filters, and accessible dialogs.
@@ -225,12 +222,6 @@ if(dlg && photos.length){
 }
 """)
 style += """
-.lab-stats{background:#f2f7f5;border-bottom:1px solid #dae8e4}
-.lab-stats .wrap{display:flex;padding:27px 0;justify-content:center}
-.lab-stats a{display:flex;justify-content:center;align-items:center;gap:16px;flex:1;color:#24473f;font-weight:570}
-.lab-stats a+a{border-left:1px solid #c8dcd5}
-.lab-stats strong{font:600 34px/1.1 Georgia,serif;color:#166454;font-variant-numeric:lining-nums}
-.lab-stats a:hover span{text-decoration:underline;text-underline-offset:5px}
 #history a{display:grid;grid-template-columns:120px 110px 1fr auto;gap:12px}
 .album-year{padding:10px 18px;margin:0 0 22px;background:white;color:var(--ink);border:1px solid var(--line)}
 .join-space{margin-top:28px}
@@ -245,7 +236,7 @@ style += """
 .enquiry .mail-field{box-sizing:border-box;max-width:100%}
 .enquiry [role=status]{position:sticky;bottom:0;background:#fff}
 @media(prefers-reduced-motion:no-preference){
- .btn,.compose-options a,.lab-stats a{transition:background-color .18s,color .18s,transform .18s}
+ .btn,.compose-options a{transition:background-color .18s,color .18s,transform .18s}
  .btn:hover{transform:translateY(-2px)}
  .enquiry[open]{animation:appear .22s both}
 }
@@ -262,20 +253,16 @@ style += """
  .heroInner p,.hero h1,.hero h2,.paper h3,.profile h3,.inside h1,.pageHero h1,.project h3,.newsRow,.feature h2{overflow-wrap:anywhere;white-space:normal}
  .hero .actions{flex-wrap:wrap;gap:8px}
  .hero .actions .btn{min-width:0;max-width:100%;padding-inline:12px;gap:6px}
- .lab-stats .wrap{padding:19px 0}
- .lab-stats a{flex-direction:column;gap:6px;text-align:center;font-size:13px}
- .lab-stats strong{font-size:26px}
  .compose-options a{flex:1 0 44%;font-size:14px}
  #history a{display:flex;flex-wrap:wrap}
  #history a span{flex:1 0 100%}
  .photo img{max-width:100%}
  .inside a,footer a,.newsList span,.inside p,.hero .eyebrow{overflow-wrap:anywhere}
- .hero .controls small{max-width:39%;text-align:right}
 }
 @media(max-width:374px){
  .brand .schoolLogo{width:69px}.brand strong,html:lang(en) .brand strong{font-size:12px}
  .language a{padding:5px 2px}.hero .actions .btn{font-size:13px;padding:9px}
- .hero .actions{gap:5px}.lab-stats a{font-size:11.5px}
+ .hero .actions{gap:5px}
  .compose-options a{flex-basis:100%}
 }
 """
@@ -317,7 +304,7 @@ for route,doc in docs.items():
             path=urlparse(v).path[len(ROOT):]
             if path not in docs: raise ValueError('Missing internal route '+path)
     output=f'<!doctype html><html lang="{lang}">{head}<body>{doc}</body></html>'
-    if '검토용 시안' in output or 'Review draft' in output:
+    if re.search(r'시안|Review draft|AI\s*(?:콘셉트 이미지|컨셉 이미지|concept image)',output,re.I) or doc.select_one('.lab-stats'):
         raise ValueError('Review label remains on '+route)
     fn=out/route.strip('/')/'index.html'
     fn.parent.mkdir(parents=True,exist_ok=True)
