@@ -1,9 +1,12 @@
 name: Publish laboratory website
 on:
   workflow_dispatch:
-  schedule:
-    # The private Sheets/Drive job starts at :17. Leave time for its build.
-    - cron: '32 * * * *'
+    inputs:
+      automatic:
+        description: "Skip deployment if the published snapshot is current"
+        type: boolean
+        required: false
+        default: false
   push:
     branches: [main]
     paths: [publish.py, '.github/workflows/site.yml', 'assets/**']
@@ -27,13 +30,15 @@ jobs:
           persist-credentials: false
       - name: Check the public snapshot
         id: compare
+        env:
+          AUTOMATIC: ${{ inputs.automatic }}
         run: |
           set -eu
           curl -fSLs --retry 3 --max-time 90 "$SOURCE?site=version" -o "$RUNNER_TEMP/version.json"
           digest=$(jq -er '.sha' "$RUNNER_TEMP/version.json")
           [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
           old=$(curl -fsSL --max-time 20 "${SITE}revision.txt" 2>/dev/null || true)
-          if [[ "$GITHUB_EVENT_NAME" == schedule && "$digest-$GITHUB_SHA" == "$old" ]]; then
+          if [[ "$AUTOMATIC" == true && "$digest-$GITHUB_SHA" == "$old" ]]; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
