@@ -1,0 +1,67 @@
+name: Publish laboratory website
+on:
+  workflow_dispatch:
+  schedule:
+    # The private Sheets/Drive job starts at :17. Leave time for its build.
+    - cron: '32 * * * *'
+  push:
+    branches: [main]
+    paths: [publish.py, '.github/workflows/site.yml', 'assets/**']
+permissions:
+  contents: read
+concurrency:
+  group: lab-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    outputs:
+      changed: ${{ steps.compare.outputs.changed }}
+    env:
+      SOURCE: https://script.google.com/macros/s/AKfycbxFU9Z5w7B3Cc69apGmW0oaK0LCZSRnw9vhCV6IsQ_Z-VjGvjlVQgoEfqkdbuODJPGWTA/exec
+      SITE: https://mutigle.github.io/cnucholab/
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check the public snapshot
+        id: compare
+        run: |
+          set -eu
+          curl -fSLs --retry 3 --max-time 90 "$SOURCE?site=version" -o "$RUNNER_TEMP/version.json"
+          digest=$(jq -er '.sha' "$RUNNER_TEMP/version.json")
+          [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+          old=$(curl -fsSL --max-time 20 "${SITE}revision.txt" 2>/dev/null || true)
+          if [[ "$GITHUB_EVENT_NAME" == schedule && "$digest-$GITHUB_SHA" == "$old" ]]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Prepare static publication
+        if: steps.compare.outputs.changed == 'true'
+        run: |
+          set -eu
+          curl -fSLs --retry 3 --max-time 120 "$SOURCE?site=export" -o "$RUNNER_TEMP/site.json"
+          jq -e '.html | type=="string"' "$RUNNER_TEMP/site.json" >/dev/null
+          python3 -m pip install --disable-pip-version-check --quiet beautifulsoup4==4.13.5
+          python3 publish.py "$RUNNER_TEMP/site.json"
+      - name: Upload only the generated public pages
+        if: steps.compare.outputs.changed == 'true'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+          retention-days: 1
+  deploy:
+    needs: build
+    if: needs.build.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@v4
